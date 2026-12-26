@@ -7,6 +7,7 @@ import { createRaceProgress, passCheckpoint, raceElapsed, startRace, type RaceMo
 import { getMap, type MapId } from '../core/maps';
 import { createWeatherSequence, weatherGrip, timeOfDay, type WeatherKind } from '../core/weather';
 import { updateNitro } from '../core/nitro';
+import { getFallbackRacingAction, loadRacingPolicy, predictRacingAction } from '../core/racingAi';
 
 export interface DriveInput { throttle: number; brake: number; steer: number; nitro: boolean; handbrake: boolean; camera: boolean; }
 export interface RaceSnapshot { speed: number; lap: number; totalLaps: number; time: number; bestLapTime: number | null; durability: number; nitro: number; weather: WeatherKind; weatherSeed: number; collisionCount: number; position: number; phase: 'countdown' | 'racing' | 'finished'; }
@@ -102,6 +103,7 @@ export default function RaceScene({ vehicleId, skinId, mapId, laps, mode, aiCoun
     const cleanup: (() => void)[] = [];
     const run = async () => {
       await RAPIER.init(); if (cancelled) return;
+      const aiPolicy = await loadRacingPolicy(); if (cancelled) return;
       const vehicle = getVehicle(vehicleId); const map = getMap(mapId);
       const scene = new THREE.Scene(); const fog = new THREE.Fog(map.fog, 100, 245); scene.background = new THREE.Color(map.fog); scene.fog = fog;
       const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500); camera.position.set(0, 12, 18);
@@ -118,8 +120,30 @@ export default function RaceScene({ vehicleId, skinId, mapId, laps, mode, aiCoun
       const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(spawn.x, 1.1, spawn.z).setLinearDamping(0.16).setAngularDamping(vehicle.category === 'motorcycle' ? 2.8 : 3.3).setCanSleep(false);
       const body = world.createRigidBody(bodyDesc); const initialYaw = Math.atan2(-tangent.x, -tangent.z); body.setRotation({ x: 0, y: Math.sin(initialYaw / 2), z: 0, w: Math.cos(initialYaw / 2) }, true); const colliderDesc = RAPIER.ColliderDesc.cuboid(vehicle.category === 'car' ? 0.92 : 0.72, vehicle.category === 'motorcycle' ? 0.54 : 0.65, vehicle.category === 'car' ? 1.7 : 1.18).setMass(vehicle.mass).setFriction(1.2).setRestitution(0.08).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS); const playerCollider = world.createCollider(colliderDesc, body);
       const visual = makeVehicle(vehicle.category, getSkinColor(skinId, vehicle.color)); scene.add(visual.root);
-      const aiDrivers = Array.from({ length: mode === 'circuit' ? clamp(aiCount, 1, 11) : 0 }, (_, index) => { const progress = -0.025 - index * 0.012; const parameter = ((progress % 1) + 1) % 1; const point = route.getPointAt(parameter); const tangentAtPoint = route.getTangentAt(parameter); const yaw = Math.atan2(-tangentAtPoint.x, -tangentAtPoint.z); const body = world!.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(point.x, 0.95, point.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })); world!.createCollider(RAPIER.ColliderDesc.cuboid(0.8, 0.55, 1.25).setFriction(1.1).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body); const aiVisual = makeVehicle('car', [0x79a6c4, 0xa5a7ad, 0xb87968, 0x95b188, 0x9a8fc0, 0xc9a76f][index % 6]); scene.add(aiVisual.root); return { body, visual: aiVisual, progress, speed: vehicle.maxSpeed * ({ easy: 0.66, normal: 0.74, hard: 0.83, expert: 0.9 }[difficulty]) * (0.94 + (index % 4) * 0.025) }; });
+      const aiDrivers = Array.from({ length: mode === 'circuit' ? clamp(aiCount, 1, 11) : 0 }, (_, index) => {
+        const progress = -0.025 - index * 0.012;
+        const parameter = ((progress % 1) + 1) % 1;
+        const point = route.getPointAt(parameter);
+        const tangentAtPoint = route.getTangentAt(parameter);
+        const yaw = Math.atan2(-tangentAtPoint.x, -tangentAtPoint.z);
+        const body = world!.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(point.x, 0.95, point.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
+        world!.createCollider(RAPIER.ColliderDesc.cuboid(0.8, 0.55, 1.25).setFriction(1.1).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
+        const aiVisual = makeVehicle('car', [0x79a6c4, 0xa5a7ad, 0xb87968, 0x95b188, 0x9a8fc0, 0xc9a76f][index % 6]);
+        scene.add(aiVisual.root);
+        const difficultyScale = { easy: 0.66, normal: 0.74, hard: 0.83, expert: 0.9 }[difficulty];
+        const maxSpeed = 50 * difficultyScale * (0.94 + (index % 4) * 0.025);
+        return { body, visual: aiVisual, progress, speed: Math.min(12, maxSpeed * 0.28), maxSpeed, lateralOffset: 0, headingError: 0 };
+      });
       const routeLength = route.getLength();
+      const wrapParameter = (value: number) => ((value % 1) + 1) % 1;
+      const routeCurvatureAt = (parameter: number) => {
+        const delta = Math.max(0.002, Math.min(0.012, 5 / routeLength));
+        const before = route.getTangentAt(wrapParameter(parameter - delta)).normalize();
+        const after = route.getTangentAt(wrapParameter(parameter + delta)).normalize();
+        const crossY = new THREE.Vector3().crossVectors(before, after).y;
+        const signedAngle = Math.atan2(-crossY, clamp(before.dot(after), -1, 1));
+        return signedAngle / (routeLength * delta * 2);
+      };
       const weatherSeed = Math.floor(Math.random() * 0xffffffff); const weatherSequence = createWeatherSequence(weatherSeed, 32); let weather: WeatherKind = weatherSequence[0]; let weatherIndex = 0; let weatherTimer = 0; let elapsed = 0; let raceClockMs = 0; let accumulator = 0; let lastTime = performance.now(); let lastUi = 0; let durability = 100; let collisionCount = 0; let nitro = { energy: 100, active: false }; let progress = createRaceProgress(mode, laps); let finished = false; let offTrackTime = 0; let previousCheckpoint = spawn.clone();
       const particles = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: mapId === 'desert' ? 0xd5ba91 : 0xcfe0e8, size: mapId === 'desert' ? 0.7 : 0.35, transparent: true, opacity: 0.22 }));
       const particlePositions = new Float32Array(420 * 3); for (let i = 0; i < 420; i++) { particlePositions[i * 3] = (Math.random() - 0.5) * 160; particlePositions[i * 3 + 1] = Math.random() * 24; particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 160; } particles.geometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3)); scene.add(particles);
@@ -156,7 +180,41 @@ export default function RaceScene({ vehicleId, skinId, mapId, laps, mode, aiCoun
               body.setAngvel({ x: 0, y: steeringYawRate(vehicle, steer, forwardSpeed, handbrake), z: 0 }, true);
               if (Math.abs(forwardSpeed) > maxSpeed) { const target = forward.clone().multiplyScalar(Math.sign(forwardSpeed) * maxSpeed); body.setLinvel({ x: target.x + right.x * sideSpeed * 0.45, y: currentVelocity.y, z: target.z + right.z * sideSpeed * 0.45 }, true); }
             }
-            if (flags.current.started) for (const driver of aiDrivers) { driver.progress += driver.speed * FIXED_DT / routeLength; const parameter = ((driver.progress % 1) + 1) % 1; const aiPoint = route.getPointAt(parameter); const aiTangent = route.getTangentAt(parameter).normalize(); const aiYaw = Math.atan2(-aiTangent.x, -aiTangent.z); driver.body.setNextKinematicTranslation({ x: aiPoint.x, y: 0.95, z: aiPoint.z }); driver.body.setNextKinematicRotation({ x: 0, y: Math.sin(aiYaw / 2), z: 0, w: Math.cos(aiYaw / 2) }); }
+            if (flags.current.started) for (const driver of aiDrivers) {
+              const parameter = wrapParameter(driver.progress);
+              const curvature = routeCurvatureAt(parameter);
+              const previewCurvature = routeCurvatureAt(wrapParameter(parameter + 0.025));
+              const grip = clamp(weatherGrip(weather, map.surface), 0.35, 1);
+              const safeSpeed = Math.sqrt(grip * 8 / Math.max(Math.abs(curvature), 0.001));
+              const observation = [
+                clamp(curvature * 35, -1, 1),
+                driver.speed / 50,
+                grip,
+                clamp(driver.lateralOffset / 8, -1.5, 1.5),
+                clamp(driver.headingError / 0.7, -1.5, 1.5),
+                clamp(previewCurvature * 35, -1, 1),
+                clamp(safeSpeed / 50, 0, 1.5),
+              ];
+              const action = aiPolicy ? predictRacingAction(aiPolicy, observation) : getFallbackRacingAction(observation);
+              driver.headingError = clamp(driver.headingError + (action.steer * driver.speed / 20 * 0.72 * grip - driver.speed * curvature) * FIXED_DT, -1.6, 1.6);
+              driver.lateralOffset += driver.speed * Math.sin(driver.headingError) * FIXED_DT;
+              const acceleration = 13 * action.throttle - 25 * action.brake - 0.12 * driver.speed - 0.003 * driver.speed * driver.speed;
+              driver.speed = clamp(driver.speed + acceleration * FIXED_DT, 0, driver.maxSpeed);
+              if (Math.abs(driver.lateralOffset) > 8) {
+                driver.lateralOffset = clamp(driver.lateralOffset, -7.5, 7.5);
+                driver.headingError *= 0.25;
+                driver.speed *= 0.82;
+              }
+              driver.progress += Math.max(0, driver.speed * Math.cos(driver.headingError)) * FIXED_DT / routeLength;
+              const nextParameter = wrapParameter(driver.progress);
+              const aiPoint = route.getPointAt(nextParameter);
+              const aiTangent = route.getTangentAt(nextParameter).normalize();
+              const side = new THREE.Vector3(-aiTangent.z, 0, aiTangent.x);
+              aiPoint.addScaledVector(side, driver.lateralOffset);
+              const aiYaw = Math.atan2(-aiTangent.x, -aiTangent.z) - driver.headingError;
+              driver.body.setNextKinematicTranslation({ x: aiPoint.x, y: 0.95, z: aiPoint.z });
+              driver.body.setNextKinematicRotation({ x: 0, y: Math.sin(aiYaw / 2), z: 0, w: Math.cos(aiYaw / 2) });
+            }
             world!.step(eventQueue!); eventQueue!.drainCollisionEvents((handleA, handleB, startedCollision) => { if (!startedCollision) return; const playerHandle = playerCollider.handle; const hitsPlayer = handleA === playerHandle || handleB === playerHandle; if (hitsPlayer) { collisionCount += 1; durability = Math.max(0, durability - 4); } }); accumulator -= FIXED_DT;
           }
           for (const driver of aiDrivers) { const aiPosition = driver.body.translation(); const aiRotation = driver.body.rotation(); driver.visual.root.position.set(aiPosition.x, aiPosition.y - 0.25, aiPosition.z); driver.visual.root.quaternion.set(aiRotation.x, aiRotation.y, aiRotation.z, aiRotation.w); }
