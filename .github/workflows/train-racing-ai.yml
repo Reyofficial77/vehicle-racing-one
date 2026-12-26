@@ -1,0 +1,50 @@
+name: Train Vehicle Racing AI
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: PPO environment steps
+        required: true
+        default: "524288"
+        type: string
+      seed:
+        description: Training seed
+        required: true
+        default: "77"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai/requirements.txt
+      - name: Install training dependencies
+        run: python -m pip install -r ai/requirements.txt
+      - name: Train and evaluate policy
+        env:
+          TRAINING_STEPS: ${{ inputs.steps }}
+          TRAINING_SEED: ${{ inputs.seed }}
+        run: |
+          python ai/train_racing_ai.py \
+            --steps "$TRAINING_STEPS" \
+            --seed "$TRAINING_SEED" \
+            --bc-samples 131072 \
+            --eval-episodes 300 \
+            --out training-output
+      - name: Upload trained policy and metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: vehicle-racing-ai-${{ github.run_number }}
+          path: |
+            training-output/racing-policy-v1.json
+            training-output/training-metrics.json
