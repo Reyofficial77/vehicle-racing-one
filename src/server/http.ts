@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getPrisma } from './prisma';
+import { getPrisma } from './prisma.js';
 
 const DEV_COOKIE = 'vr1_guest';
 const PROD_COOKIE = '__Host-vr1_guest';
