@@ -1,0 +1,22 @@
+{
+  "algorithm": "behavior-cloning + PPO",
+  "trainingSimulator": "Procedural top-down racing environment; 7 observations, 3 continuous controls",
+  "behaviorCloningSamples": 131072,
+  "behaviorCloningEpochs": 18,
+  "behaviorCloningFinalLoss": 0.1209509895707015,
+  "ppoTrainingSteps": 524288,
+  "ppoIterations": 128,
+  "evaluation": {
+    "episodes": 300,
+    "lapCompletions": 246,
+    "offTrackEpisodes": 36,
+    "timeoutEpisodes": 18,
+    "completionRate": 0.82,
+    "offTrackRate": 0.12,
+    "meanEpisodeReturn": 114.85407540664984,
+    "meanSteps": 364.9066666666667
+  },
+  "seed": 77,
+  "runtime": "Python 3.13.5, PyTorch CPU",
+  "limitations": "Offline prototype; training dynamics are approximate and require in-game telemetry validation and further retraining before competitive use."
+}
