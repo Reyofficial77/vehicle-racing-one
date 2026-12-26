@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run db:migrate && npm run db:seed && npm run build",
+  "outputDirectory": "dist",
+  "framework": "vite",
+  "functions": {
+    "api/health.ts": {
+      "maxDuration": 10
+    },
+    "api/guest.ts": {
+      "maxDuration": 10
+    },
+    "api/garage.ts": {
+      "maxDuration": 10
+    },
+    "api/races/submit.ts": {
+      "maxDuration": 10
+    },
+    "api/races/history.ts": {
+      "maxDuration": 10
+    }
+  }
+}

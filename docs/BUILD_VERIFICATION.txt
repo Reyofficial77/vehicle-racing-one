@@ -1,0 +1,21 @@
+VEHICLE RACING 1 — LOCAL VERIFICATION RECORD
+
+PASS: `npm test` — 13/13 Node core tests.
+PASS: `tsc --strict --noUnusedLocals --noUnusedParameters --noEmit --target ES2022 --module ESNext --moduleResolution bundler --allowImportingTsExtensions src/core/*.ts` — core strict typecheck.
+PASS: TypeScript Compiler API transpile syntax check — 20 TS/TSX files, 0 syntax diagnostics.
+PASS: Local relative-import existence scan — 0 unresolved imports.
+PASS: JSON parsing for package.json, vercel.json, tsconfig.json, tsconfig.app.json, tsconfig.node.json, and tsconfig.api.json.
+PASS: Static Prisma/SQL migration parity — 13 Prisma models and 13 SQL tables; all scalar fields match. This does not execute or validate PostgreSQL SQL syntax.
+
+BLOCKED: `npm install --ignore-scripts --no-audit --no-fund --fetch-retries=0 --fetch-timeout=12000` — timed out because npm registry did not respond. No project node_modules or lockfile was produced.
+BLOCKED: `npm run typecheck` — required React, Three.js, Rapier, Prisma, Vercel and Node type packages are not installed. The command reports missing dependency/type modules; one unused core helper was removed after detection; full frontend/API type-check remains blocked by missing dependencies.
+BLOCKED: Prisma CLI validation and generated client — the Prisma package is not installed.
+NOT RUN: Prisma migration and seed on Neon — no Neon credentials/project connection is available in this session.
+NOT RUN: Vite production build — blocked before Vite is reached by the unresolved dependency/typecheck gate.
+NOT RUN: Browser/WebGL/Rapier runtime, cross-browser/device QA, Vercel deployment, Redis/WebSocket room test and 8-player load test.
+
+Security decision: client-reported race summaries are now stored as PENDING with zero XP/RC and no leaderboard eligibility. This avoids minting progression from spoofable browser payloads until server-authoritative simulation is implemented.
+
+Interpretation: core tests and syntax checks pass, but the project is not yet proven to build, connect to Neon, or be production-ready. See docs/IMPLEMENTATION_STATUS.md.
+
+Database migration source also includes SQL CHECK constraints for non-negative balances, valid vehicle category/wheel counts, skin tier/price bounds, race summary bounds, zero rewards for PENDING race rows, and valid daily-challenge windows. Race results now link the selected skin to the catalogue row; the API checks ownership and vehicle-category compatibility before persistence. The equipped skin is saved in the Neon Guest profile. The static Prisma/SQL column comparison passed, but the migration and constraints have not been executed on Neon in this session.

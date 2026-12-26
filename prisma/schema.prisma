@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum VehicleCategory {
+  MOTORCYCLE
+  CAR
+  BAJAJ
+}
+
+enum RaceMode {
+  CIRCUIT
+  TIME_TRIAL
+}
+
+enum RaceStatus {
+  PENDING
+  VALID
+  INVALID
+  DISCONNECTED
+}
+
+enum ChallengeType {
+  FINISH_RACES
+  WIN_RACES
+  USE_VEHICLE
+  BEST_LAP
+}
+
+enum LedgerType {
+  RACE_REWARD
+  VEHICLE_UNLOCK
+  COSMETIC_UNLOCK
+  CHALLENGE_REWARD
+  ACHIEVEMENT_REWARD
+  ADMIN_ADJUSTMENT
+}
+
+model Player {
+  id             String   @id @default(cuid())
+  guestId        String   @unique @default(cuid())
+  guestTokenHash String   @unique
+  username       String   @default("Racer") @db.VarChar(18)
+  avatar         String   @default("default")
+  level          Int      @default(1)
+  xp             Int      @default(0)
+  racingCredits  Int      @default(0)
+  selectedSkinId String?
+  selectedSkin   VehicleSkin? @relation("PlayerSelectedSkin", fields: [selectedSkinId], references: [id], onDelete: SetNull)
+  multiplayerRR  Int      @default(0)
+  totalRaces     Int      @default(0)
+  totalWins      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  settings       PlayerSettings?
+  unlocks        PlayerUnlock[]
+  results        RaceResult[]
+  ledger         RcLedger[]
+  challengeProgress PlayerChallengeProgress[]
+  achievements   PlayerAchievement[]
+  ratingHistory  MultiplayerRatingHistory[]
+  leaderboardEntries LeaderboardEntry[]
+  @@index([level, xp])
+}
+
+model PlayerSettings {
+  id              String  @id @default(cuid())
+  playerId        String  @unique
+  graphics        String  @default("medium")
+  masterVolume    Float   @default(0.8)
+  engineVolume    Float   @default(0.8)
+  effectsVolume   Float   @default(0.8)
+  musicVolume     Float   @default(0.45)
+  controlBindings Json?
+  cameraDistance  Float   @default(7)
+  cameraSensitivity Float @default(1)
+  language        String  @default("en")
+  soundEnabled    Boolean @default(true)
+  touchLayout     Json?
+  player          Player  @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+model Vehicle {
+  id          String           @id
+  category    VehicleCategory
+  displayName String
+  wheelCount  Int
+  baseConfig  Json
+  skins       VehicleSkin[]
+}
+
+model VehicleSkin {
+  id           String         @id
+  vehicleId    String
+  displayName  String
+  tier         Int
+  unlockPrice  Int            @default(0)
+  cosmeticOnly Boolean        @default(true)
+  config       Json?
+  vehicle      Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  unlocks      PlayerUnlock[]
+  raceResults  RaceResult[]
+  selectedByPlayers Player[] @relation("PlayerSelectedSkin")
+  @@index([vehicleId, tier])
+}
+
+model PlayerUnlock {
+  id        String      @id @default(cuid())
+  playerId  String
+  skinId    String
+  unlockedAt DateTime   @default(now())
+  player    Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  skin      VehicleSkin @relation(fields: [skinId], references: [id], onDelete: Cascade)
+  @@unique([playerId, skinId])
+}
+
+model RaceResult {
+  id            String     @id @default(cuid())
+  playerId      String
+  mode          RaceMode
+  status        RaceStatus @default(VALID)
+  mapId         String
+  vehicleId     String
+  vehicleSkinId String?
+  laps          Int
+  finishTimeMs  Int?
+  idempotencyKey String   @unique
+  weather        String   @default("clear")
+  gameVersion    String   @default("0.2.0")
+  bestLapMs     Int?
+  position      Int?
+  aiCount       Int        @default(0)
+  difficulty    String?
+  weatherSeed   BigInt?
+  collisionCount Int       @default(0)
+  rewardXp      Int        @default(0)
+  rewardRc      Int        @default(0)
+  validation    Json?
+  createdAt     DateTime   @default(now())
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  vehicleSkin   VehicleSkin? @relation(fields: [vehicleSkinId], references: [id], onDelete: SetNull)
+  @@index([playerId, createdAt])
+  @@index([mapId, vehicleId, bestLapMs])
+}
+
+model RcLedger {
+  id          String     @id @default(cuid())
+  playerId    String
+  type        LedgerType
+  amount      Int
+  balanceAfter Int
+  referenceId String?
+  idempotencyKey String  @unique
+  metadata    Json?
+  createdAt   DateTime   @default(now())
+  player      Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@index([playerId, createdAt])
+}
+
+model LeaderboardEntry {
+  id         String   @id @default(cuid())
+  boardType  String
+  period     String
+  playerId   String
+  metric     Float
+  mapId      String?
+  vehicleId  String?
+  configHash String?
+  createdAt  DateTime @default(now())
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@unique([boardType, period, playerId, mapId, vehicleId, configHash])
+  @@index([boardType, period, metric])
+}
+
+model Achievement {
+  id          String @id
+  displayName String
+  description String
+  rewardXp    Int    @default(0)
+  rewardRc    Int    @default(0)
+  rewardTitle String?
+  players     PlayerAchievement[]
+}
+
+model PlayerAchievement {
+  id            String      @id @default(cuid())
+  playerId      String
+  achievementId String
+  unlockedAt    DateTime    @default(now())
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  @@unique([playerId, achievementId])
+}
+
+model DailyChallenge {
+  id          String        @id @default(cuid())
+  challengeKey String       @unique
+  type        ChallengeType
+  target      Int
+  rewardXp    Int           @default(0)
+  rewardRc    Int           @default(0)
+  startsAt    DateTime
+  endsAt      DateTime
+  progress    PlayerChallengeProgress[]
+}
+
+model PlayerChallengeProgress {
+  id          String         @id @default(cuid())
+  playerId    String
+  challengeId String
+  progress    Int            @default(0)
+  claimedAt   DateTime?
+  player      Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  challenge   DailyChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  @@unique([playerId, challengeId])
+}
+
+model MultiplayerRatingHistory {
+  id        String   @id @default(cuid())
+  playerId  String
+  rating    Int
+  delta     Int
+  matchId   String
+  createdAt DateTime @default(now())
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@unique([playerId, matchId])
+  @@index([playerId, createdAt])
+}
