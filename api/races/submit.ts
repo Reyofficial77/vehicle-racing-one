@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { isLeaderboardEligible, rewardsForRaceValidation, validateRaceSubmission } from '../../src/core/raceSubmission';
-import { getVehicle } from '../../src/core/vehicles';
-import { getPrisma } from '../../src/server/prisma';
-import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setPrivateNoStore } from '../../src/server/http';
+import { isLeaderboardEligible, rewardsForRaceValidation, validateRaceSubmission } from '../../src/core/raceSubmission.js';
+import { getVehicle } from '../../src/core/vehicles.js';
+import { getPrisma } from '../../src/server/prisma.js';
+import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setPrivateNoStore } from '../../src/server/http.js';
 
 const VALIDATION_LEVEL = 'client-report-sanity-only' as const;
 
