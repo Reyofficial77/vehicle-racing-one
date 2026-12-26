@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getPrisma } from '../src/server/prisma';
-import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setPrivateNoStore } from '../src/server/http';
+import { getPrisma } from '../src/server/prisma.js';
+import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setPrivateNoStore } from '../src/server/http.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setPrivateNoStore(res);
