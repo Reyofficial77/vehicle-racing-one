@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getPrisma } from '../src/server/prisma';
-import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setGuestCookie, setPrivateNoStore } from '../src/server/http';
+import { getPrisma } from '../src/server/prisma.js';
+import { getGuestPlayer, isPrismaUniqueError, rejectCrossOrigin, setGuestCookie, setPrivateNoStore } from '../src/server/http.js';
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const serialize = (player: {
